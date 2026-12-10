@@ -1,0 +1,9 @@
+{
+  "name": "rescueai-for-everyone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first inclusive emergency platform for Blind, Deaf, and village communities (React + Tailwind)",
+  "scripts": {
+    "serve": "python -m http.server 4173"
+  }
+}

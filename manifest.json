@@ -1,0 +1,16 @@
+{
+  "name": "RescueAI - For Everyone",
+  "short_name": "RescueAI",
+  "description": "Offline-first inclusive flood & emergency platform for Blind, Deaf, and village communities.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#075E54",
+  "theme_color": "#075E54",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23075E54'/%3E%3Cpath d='M64 24c-22 0-40 18-40 40s18 40 40 40 40-18 40-40-18-40-40-40zm6 56H58V68H46V56h12V44h12v12h12v12H70v12z' fill='%23ffffff'/%3E%3C/svg%3E",
+      "sizes": "128x128",
+      "type": "image/svg+xml"
+    }
+  ]
+}

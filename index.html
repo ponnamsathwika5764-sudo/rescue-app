@@ -1,0 +1,2349 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#075E54" />
+    <title>RescueAI - For Everyone | అందరి కోసం</title>
+    <link rel="manifest" href="./manifest.json" />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- React 18 + Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      @keyframes redStrobe {
+        0%, 100% { background-color: rgba(220, 38, 38, 0.96); }
+        50% { background-color: rgba(127, 29, 29, 0.82); }
+      }
+      @keyframes vibrateShake {
+        0%, 100% { transform: translate(0, 0); }
+        20% { transform: translate(-4px, 2px); }
+        40% { transform: translate(4px, -2px); }
+        60% { transform: translate(-4px, -2px); }
+        80% { transform: translate(4px, 2px); }
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .animate-red-strobe {
+        animation: redStrobe 0.35s infinite;
+      }
+      .animate-vibrate {
+        animation: vibrateShake 0.18s infinite;
+      }
+      .animate-fadeIn {
+        animation: fadeIn 0.25s ease-out;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Telugu', sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+    </style>
+  </head>
+  <body class="bg-slate-900">
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:#fff;font-family:sans-serif;text-align:center;padding:24px;">
+        <div>
+          <div style="font-size:48px;">🛟</div>
+          <h1 style="font-size:22px;font-weight:800;margin:8px 0;">RescueAI - For Everyone</h1>
+          <p id="load-status" style="opacity:0.8;font-size:14px;">Loading offline-first inclusive emergency platform...</p>
+        </div>
+      </div>
+    </div>
+
+<!-- src/utils/audio.js -->
+<script type="text/javascript">
+// Offline-first Audio, Speech & Haptic Utilities for RescueAI
+(function () {
+  window.RescueAI = window.RescueAI || {};
+
+  let audioCtx = null;
+  let speechListener = null;
+
+  function getAudioContext() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function setSpeechListener(cb) {
+    speechListener = cb;
+  }
+
+  function playTone(kind = 'tap') {
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      if (kind === 'sos') {
+        [0, 0.22, 0.44].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(880, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(660, now + offset + 0.16);
+          gain.gain.setValueAtTime(0.18, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.19);
+        });
+        return;
+      }
+
+      if (kind === 'hop') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(780, now + 0.12);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+        return;
+      }
+
+      // Gentle WhatsApp-like warm confirmation chime
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(783.99, now + 0.06);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    } catch (_) {
+      // AudioContext may be blocked before gesture
+    }
+  }
+
+  function speak(text, opts = {}) {
+    const { enabled = true, lang = 'en-IN', rate = 0.95, tone = 'tap', silent = false } = opts;
+    if (speechListener) {
+      speechListener({ text, silent, timestamp: Date.now() });
+    }
+    if (silent || !enabled) return;
+
+    playTone(tone);
+
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = lang;
+        utter.rate = rate;
+        utter.pitch = 1.02;
+
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const preferred =
+          voices.find((v) => v.lang && v.lang.toLowerCase().includes('te')) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().includes('en-in')) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+        if (preferred) utter.voice = preferred;
+
+        window.speechSynthesis.speak(utter);
+      }
+    } catch (_) {
+      // Speech synthesis fallback handled by visual caption banner
+    }
+  }
+
+  function vibrate(pattern = [200, 100, 200]) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch (_) {}
+  }
+
+  window.RescueAI.audio = {
+    speak,
+    playTone,
+    vibrate,
+    setSpeechListener
+  };
+})();
+
+</script>
+
+<!-- src/components/Illustrations.jsx -->
+<script type="text/babel">
+// High-contrast, village-friendly bespoke SVG illustrations (zero network dependency)
+(function () {
+  window.RescueAI = window.RescueAI || {};
+
+  function NeedHelpIllustration({ className = 'w-20 h-20' }) {
+    return (
+      <svg viewBox="0 0 120 120" className={className} aria-hidden="true">
+        <circle cx="60" cy="60" r="56" fill="#FEE2E2" />
+        {/* Flood water waves */}
+        <path
+          d="M12 86c10-6 20 6 30 0s20 6 30 0 20 6 36 0v22H12V86z"
+          fill="#38BDF8"
+          opacity="0.85"
+        />
+        <path
+          d="M14 96c10-5 20 5 30 0s20 5 30 0 20 5 32 0"
+          fill="none"
+          stroke="#0284C7"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+        {/* Person raising hand */}
+        <circle cx="56" cy="48" r="13" fill="#92400E" />
+        <path
+          d="M36 86c2-16 10-24 20-24s18 8 20 24"
+          fill="#DC2626"
+        />
+        {/* Raised arm */}
+        <path
+          d="M68 68 L84 30"
+          stroke="#92400E"
+          strokeWidth="9"
+          strokeLinecap="round"
+        />
+        <circle cx="85" cy="26" r="6" fill="#92400E" />
+        {/* SOS signal arcs */}
+        <path d="M92 20c5 4 7 10 5 16" fill="none" stroke="#DC2626" strokeWidth="3.5" strokeLinecap="round" />
+        <path d="M99 16c7 6 10 15 7 24" fill="none" stroke="#EF4444" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  function CanHelpIllustration({ className = 'w-20 h-20' }) {
+    return (
+      <svg viewBox="0 0 120 120" className={className} aria-hidden="true">
+        <circle cx="60" cy="60" r="56" fill="#DCFCE7" />
+        {/* Heart aura */}
+        <path
+          d="M60 36c-6-10-22-8-22 6 0 12 22 25 22 25s22-13 22-25c0-14-16-16-22-6z"
+          fill="#22C55E"
+          opacity="0.25"
+        />
+        {/* Helping hand reaching down */}
+        <path
+          d="M20 42 L48 58 L64 50"
+          fill="none"
+          stroke="#15803D"
+          strokeWidth="12"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Supported hand reaching up */}
+        <path
+          d="M100 82 L68 62 L54 70"
+          fill="none"
+          stroke="#92400E"
+          strokeWidth="12"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Warm clasp glow */}
+        <circle cx="60" cy="60" r="11" fill="#FBBF24" opacity="0.7" />
+        <path d="M53 60l5 5 10-10" fill="none" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  function SuppliesIllustration({ className = 'w-20 h-20' }) {
+    return (
+      <svg viewBox="0 0 120 120" className={className} aria-hidden="true">
+        <circle cx="60" cy="60" r="56" fill="#DBEAFE" />
+        {/* Water bottle */}
+        <rect x="34" y="34" width="28" height="58" rx="8" fill="#0EA5E9" />
+        <rect x="41" y="23" width="14" height="11" rx="3" fill="#0369A1" />
+        <rect x="34" y="52" width="28" height="16" fill="#E0F2FE" />
+        <path d="M48 56c-3 4-4 6-4 8a4 4 0 008 0c0-2-1-4-4-8z" fill="#0284C7" />
+        {/* Aid box */}
+        <rect x="64" y="56" width="32" height="32" rx="6" fill="#FFFFFF" stroke="#1D4ED8" strokeWidth="3" />
+        <path d="M80 64v16M72 72h16" stroke="#EF4444" strokeWidth="4.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  function WaterIllustration({ className = 'w-16 h-16' }) {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <circle cx="48" cy="48" r="44" fill="#E0F2FE" />
+        <rect x="32" y="24" width="32" height="54" rx="9" fill="#0284C7" />
+        <rect x="39" y="15" width="18" height="10" rx="3" fill="#0369A1" />
+        <rect x="32" y="42" width="32" height="18" fill="#BAE6FD" />
+        <path d="M48 45c-4 5-5 7-5 9a5 5 0 0010 0c0-2-1-4-5-9z" fill="#0369A1" />
+      </svg>
+    );
+  }
+
+  function FoodIllustration({ className = 'w-16 h-16' }) {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <circle cx="48" cy="48" r="44" fill="#FEF3C7" />
+        <path d="M22 50h52c0 16-12 26-26 26S22 66 22 50z" fill="#EA580C" />
+        <path d="M26 50c4-12 14-18 22-18s18 6 22 18H26z" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="2.5" />
+        <path d="M38 22c0 4 4 6 2 10M48 20c0 4 4 6 2 10M58 22c0 4 4 6 2 10" stroke="#D97706" strokeWidth="3" strokeLinecap="round" fill="none" />
+      </svg>
+    );
+  }
+
+  function MedicineIllustration({ className = 'w-16 h-16' }) {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <circle cx="48" cy="48" r="44" fill="#FCE7F3" />
+        <rect x="20" y="30" width="56" height="42" rx="8" fill="#FFFFFF" stroke="#DB2777" strokeWidth="3.5" />
+        <path d="M38 30v-6a4 4 0 014-4h12a4 4 0 014 4v6" fill="none" stroke="#DB2777" strokeWidth="3.5" />
+        <path d="M48 41v20M38 51h20" stroke="#EF4444" strokeWidth="6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  function DoctorIllustration({ className = 'w-16 h-16' }) {
+    return (
+      <svg viewBox="0 0 96 96" className={className} aria-hidden="true">
+        <circle cx="48" cy="48" r="44" fill="#DCFCE7" />
+        <circle cx="48" cy="34" r="13" fill="#92400E" />
+        <rect x="42" y="18" width="12" height="8" rx="2" fill="#FFFFFF" stroke="#059669" strokeWidth="2" />
+        <path d="M48 20v4M46 22h4" stroke="#EF4444" strokeWidth="2" strokeLinecap="round" />
+        <path d="M24 78c2-18 12-26 24-26s22 8 24 26" fill="#FFFFFF" stroke="#059669" strokeWidth="3" />
+        <path d="M38 56c0 10 4 16 10 16s10-6 10-16" fill="none" stroke="#047857" strokeWidth="3.5" strokeLinecap="round" />
+        <circle cx="48" cy="74" r="4" fill="#047857" />
+      </svg>
+    );
+  }
+
+  function SignLanguageAvatar({ playing = false, step = 0, compact = false }) {
+    // Step 0: Help | Step 1: Coming | Step 2: Stay Safe
+    const leftArmPaths = [
+      'M62 84 L42 66 L54 52',
+      'M62 84 L38 72 L48 56',
+      'M62 84 L46 66 L64 68'
+    ];
+    const rightArmPaths = [
+      'M98 84 L116 66 L102 48',
+      'M98 84 L114 58 L92 50',
+      'M98 84 L112 66 L94 68'
+    ];
+    const currentStep = step % 3;
+
+    return (
+      <svg
+        viewBox="0 0 160 130"
+        className={compact ? 'w-full h-36' : 'w-full h-48'}
+        aria-label="Sign Language Interpreter Avatar"
+      >
+        <defs>
+          <linearGradient id="signBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#0F172A" />
+            <stop offset="100%" stopColor="#1E3A5F" />
+          </linearGradient>
+        </defs>
+        <rect width="160" height="130" rx="14" fill="url(#signBg)" />
+        {/* Soft studio halo */}
+        <circle cx="80" cy="64" r="46" fill="#38BDF8" opacity="0.1" />
+        {/* Torso */}
+        <path d="M52 128c2-26 12-40 28-40s26 14 28 40H52z" fill="#0D9488" />
+        {/* Head & warm smile */}
+        <circle cx="80" cy="48" r="18" fill="#B45309" />
+        <path d="M62 45c2-12 34-14 36 0" fill="#1E293B" />
+        <circle cx="74" cy="46" r="2.2" fill="#111827" />
+        <circle cx="86" cy="46" r="2.2" fill="#111827" />
+        <path d="M74 54c4 4 8 4 12 0" fill="none" stroke="#FEF3C7" strokeWidth="2.5" strokeLinecap="round" />
+        {/* Animated signing arms */}
+        <path
+          d={leftArmPaths[currentStep]}
+          fill="none"
+          stroke="#B45309"
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ transition: 'all 0.35s ease-in-out' }}
+        />
+        <path
+          d={rightArmPaths[currentStep]}
+          fill="none"
+          stroke="#B45309"
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ transition: 'all 0.35s ease-in-out' }}
+        />
+        {/* Hand highlight rings when playing */}
+        {playing && (
+          <g>
+            <circle cx={currentStep === 0 ? 54 : currentStep === 1 ? 48 : 64} cy={currentStep === 2 ? 68 : 54} r="8" fill="none" stroke="#FACC15" strokeWidth="2" opacity="0.85" />
+            <circle cx={currentStep === 0 ? 102 : currentStep === 1 ? 92 : 94} cy={currentStep === 2 ? 68 : 49} r="8" fill="none" stroke="#FACC15" strokeWidth="2" opacity="0.85" />
+          </g>
+        )}
+      </svg>
+    );
+  }
+
+  window.RescueAI.Illustrations = {
+    NeedHelpIllustration,
+    CanHelpIllustration,
+    SuppliesIllustration,
+    WaterIllustration,
+    FoodIllustration,
+    MedicineIllustration,
+    DoctorIllustration,
+    SignLanguageAvatar
+  };
+})();
+
+</script>
+
+<!-- src/components/HomeTab.jsx -->
+<script type="text/babel">
+// Home Tab: WhatsApp-familiar 3 Big Emotional Buttons + Live Feed Banner + Missed Call SOS
+(function () {
+  window.RescueAI = window.RescueAI || {};
+  const { useState } = React;
+
+  function HomeTab({
+    onSpeak,
+    onNavigate,
+    onAddLog,
+    onTriggerMissedCall,
+    missedCallState,
+    onSimulateArrival,
+    lastTapAction,
+    setLastTapAction,
+    liveRequests,
+    onOpenSosForm,
+    sosSavedBanner,
+    onDismissSosBanner
+  }) {
+    const {
+      NeedHelpIllustration,
+      CanHelpIllustration,
+      SuppliesIllustration
+    } = window.RescueAI.Illustrations;
+
+    const [selectedRole, setSelectedRole] = useState(null);
+
+    const handleBigButton = (roleKey, titleEn, titleTe, detailMsg) => {
+      setSelectedRole(roleKey);
+      // Prompt requirement: On tap, button speaks "Meeku sahayam kavala?"
+      onSpeak('Meeku sahayam kavala?', { tone: roleKey === 'help' ? 'sos' : 'tap' });
+      setLastTapAction({
+        roleKey,
+        titleEn,
+        titleTe,
+        spoken: 'Meeku sahayam kavala?',
+        detailMsg,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      if (roleKey === 'help') {
+        onOpenSosForm();
+      } else {
+        onAddLog('Mesh Agent', `Broadcasted "${titleEn}" via 4-phone Offline Mesh`);
+      }
+    };
+
+    return (
+      <div className="space-y-3 pb-4">
+        {/* Saved Request Confirmation Message */}
+        {sosSavedBanner && (
+          <div
+            role="status"
+            className="bg-emerald-600 text-white rounded-2xl p-3.5 shadow-lg border-2 border-emerald-800 flex items-center justify-between gap-2 animate-fadeIn"
+          >
+            <div>
+              <p className="text-base font-black">✅ Request Saved! Volunteer is on the way</p>
+              <p className="text-xs font-bold text-emerald-100 mt-0.5">
+                అభ్యర్థన సేవ్ అయింది! వాలంటీర్ వస్తున్నారు • Added to LIVE FEED ✓✓
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissSosBanner}
+              className="text-xs bg-emerald-800 px-2 py-1 rounded-lg font-bold"
+            >
+              OK
+            </button>
+          </div>
+        )}
+
+        {/* Live Feed WhatsApp-style Status Strip */}
+        <div
+          onClick={() => {
+            onSpeak('Raju picked up Water, 5 mins away. You will get Vibration and Flash when he arrives');
+            onNavigate('live');
+          }}
+          role="button"
+          tabIndex={0}
+          className="bg-[#E7F8ED] border-l-4 border-[#25D366] rounded-xl p-3 shadow-sm cursor-pointer active:scale-[0.99] transition"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-3 w-3 relative shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-green-600"></span>
+              </span>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                  LIVE FEED • రాజు వస్తున్నారు ✓✓
+                </p>
+                <p className="text-sm font-bold text-slate-900 leading-snug mt-0.5">
+                  Raju picked up Water, 5 mins away - You will get Vibration + Flash when he arrives
+                </p>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  రాజు నీరు తీసుకున్నారు, 5 నిమిషాల్లో వస్తారు
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSimulateArrival();
+              }}
+              className="shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg shadow"
+            >
+              Test Arrival
+            </button>
+          </div>
+
+          {/* Newly Saved User SOS Requests in LIVE FEED on Home */}
+          {liveRequests && liveRequests.length > 0 && (
+            <div className="mt-2.5 pt-2 border-t border-emerald-300 space-y-1.5">
+              {liveRequests.map((req) => (
+                <div
+                  key={req.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSpeak(`SOS from ${req.name} at ${req.location}, need ${req.need} for ${req.people} people`);
+                  }}
+                  className="bg-white/90 border border-red-300 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-red-700">
+                      🆘 {req.name} • {req.location} ({req.people} {req.people === 1 ? 'person' : 'people'})
+                    </p>
+                    <p className="text-xs font-bold text-slate-800">
+                      Need: {req.need} • Volunteer Assigned ✓✓
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-500 shrink-0">{req.time}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Section Title */}
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              Tap Any Big Button • పెద్ద బటన్ నొక్కండి
+            </h2>
+            <p className="text-xs text-slate-600">
+              Works without internet • ఇంటర్నెట్ లేకుండా పనిచేస్తుంది
+            </p>
+          </div>
+          <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
+            🔊 Audio Ready
+          </span>
+        </div>
+
+        {/* 3 BIG EMOTIONAL BUTTONS */}
+        <div className="space-y-3">
+          {/* 1. I NEED HELP */}
+          <button
+            type="button"
+            onClick={() =>
+              handleBigButton(
+                'help',
+                'I NEED HELP',
+                'నాకు సహాయం కావాలి',
+                'SOS Alert sent to nearby village phones & Raju (500m away) without internet.'
+              )
+            }
+            className={`w-full text-left rounded-2xl p-3.5 border-2 shadow-md transition active:scale-[0.98] flex items-center gap-3.5 ${
+              selectedRole === 'help'
+                ? 'bg-red-600 border-red-800 text-white ring-4 ring-red-200'
+                : 'bg-red-50 hover:bg-red-100 border-red-400 text-slate-900'
+            }`}
+          >
+            <div className="shrink-0 bg-white rounded-2xl p-1.5 shadow-sm">
+              <NeedHelpIllustration className="w-20 h-20" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <span
+                  className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                    selectedRole === 'help' ? 'bg-red-800 text-red-100' : 'bg-red-200 text-red-900'
+                  }`}
+                >
+                  🆘 Emergency SOS
+                </span>
+                <span className="text-lg" aria-hidden="true">🔊</span>
+              </div>
+              <p className="text-xl font-black tracking-tight mt-1">I NEED HELP</p>
+              <p className={`text-base font-bold ${selectedRole === 'help' ? 'text-red-100' : 'text-red-800'}`}>
+                నాకు సహాయం కావాలి
+              </p>
+              <p className={`text-xs mt-0.5 ${selectedRole === 'help' ? 'text-red-100' : 'text-slate-600'}`}>
+                Tap to speak: "Meeku sahayam kavala?"
+              </p>
+            </div>
+          </button>
+
+          {/* 2. I CAN HELP */}
+          <button
+            type="button"
+            onClick={() =>
+              handleBigButton(
+                'volunteer',
+                'I CAN HELP',
+                'నేను సహాయం చేయగలను',
+                'You are now visible as a green Hero dot to neighbors within 1 km!'
+              )
+            }
+            className={`w-full text-left rounded-2xl p-3.5 border-2 shadow-md transition active:scale-[0.98] flex items-center gap-3.5 ${
+              selectedRole === 'volunteer'
+                ? 'bg-emerald-600 border-emerald-800 text-white ring-4 ring-emerald-200'
+                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-400 text-slate-900'
+            }`}
+          >
+            <div className="shrink-0 bg-white rounded-2xl p-1.5 shadow-sm">
+              <CanHelpIllustration className="w-20 h-20" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <span
+                  className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                    selectedRole === 'volunteer'
+                      ? 'bg-emerald-800 text-emerald-100'
+                      : 'bg-emerald-200 text-emerald-900'
+                  }`}
+                >
+                  🤝 Hero Volunteer
+                </span>
+                <span className="text-lg" aria-hidden="true">🔊</span>
+              </div>
+              <p className="text-xl font-black tracking-tight mt-1">I CAN HELP</p>
+              <p
+                className={`text-base font-bold ${
+                  selectedRole === 'volunteer' ? 'text-emerald-100' : 'text-emerald-800'
+                }`}
+              >
+                నేను సహాయం చేయగలను
+              </p>
+              <p
+                className={`text-xs mt-0.5 ${
+                  selectedRole === 'volunteer' ? 'text-emerald-100' : 'text-slate-600'
+                }`}
+              >
+                Tap to speak: "Meeku sahayam kavala?"
+              </p>
+            </div>
+          </button>
+
+          {/* 3. I HAVE SUPPLIES */}
+          <button
+            type="button"
+            onClick={() =>
+              handleBigButton(
+                'supplies',
+                'I HAVE SUPPLIES',
+                'నా దగ్గర సామాను ఉంది',
+                'Water, Food & Medicine shared with Kukatpally Mesh Network.'
+              )
+            }
+            className={`w-full text-left rounded-2xl p-3.5 border-2 shadow-md transition active:scale-[0.98] flex items-center gap-3.5 ${
+              selectedRole === 'supplies'
+                ? 'bg-sky-600 border-sky-800 text-white ring-4 ring-sky-200'
+                : 'bg-sky-50 hover:bg-sky-100 border-sky-400 text-slate-900'
+            }`}
+          >
+            <div className="shrink-0 bg-white rounded-2xl p-1.5 shadow-sm">
+              <SuppliesIllustration className="w-20 h-20" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <span
+                  className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                    selectedRole === 'supplies' ? 'bg-sky-800 text-sky-100' : 'bg-sky-200 text-sky-900'
+                  }`}
+                >
+                  💧 Water & Relief
+                </span>
+                <span className="text-lg" aria-hidden="true">🔊</span>
+              </div>
+              <p className="text-xl font-black tracking-tight mt-1">I HAVE SUPPLIES</p>
+              <p className={`text-base font-bold ${selectedRole === 'supplies' ? 'text-sky-100' : 'text-sky-800'}`}>
+                నా దగ్గర సామాను ఉంది
+              </p>
+              <p className={`text-xs mt-0.5 ${selectedRole === 'supplies' ? 'text-sky-100' : 'text-slate-600'}`}>
+                Tap to speak: "Meeku sahayam kavala?"
+              </p>
+            </div>
+          </button>
+        </div>
+
+        {/* Voice Spoken Confirmation Card */}
+        {lastTapAction && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-3 shadow-sm animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-amber-900 uppercase">
+                🔊 Spoken Aloud • వాయిస్ సందేశం
+              </span>
+              <span className="text-[11px] text-amber-700 font-semibold">{lastTapAction.time}</span>
+            </div>
+            <p className="text-base font-black text-slate-900 mt-1">
+              "{lastTapAction.spoken}" <span className="text-sm font-bold text-amber-800">(మీకు సహాయం కావాలా?)</span>
+            </p>
+            <p className="text-xs text-slate-700 mt-1">{lastTapAction.detailMsg}</p>
+          </div>
+        )}
+
+        {/* Quick Inclusive Modes for Blind & Deaf Users */}
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              onSpeak('Opening Blind Audio Mode. Press and speak or shake phone 3 times.');
+              onNavigate('blind');
+            }}
+            className="bg-indigo-700 hover:bg-indigo-800 text-white rounded-2xl p-3.5 text-left shadow-md active:scale-95 transition"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-2xl" aria-hidden="true">🎙️</span>
+              <span className="text-[10px] font-bold bg-indigo-500 px-2 py-0.5 rounded-full">BLIND</span>
+            </div>
+            <p className="text-sm font-black mt-1.5">Audio Mode</p>
+            <p className="text-xs text-indigo-100 font-semibold">కళ్ళు లేని వారికి</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSpeak('Opening Deaf Video and Image Mode', { silent: true });
+              onNavigate('deaf');
+            }}
+            className="bg-teal-700 hover:bg-teal-800 text-white rounded-2xl p-3.5 text-left shadow-md active:scale-95 transition"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-2xl" aria-hidden="true">🤟</span>
+              <span className="text-[10px] font-bold bg-teal-500 px-2 py-0.5 rounded-full">DEAF</span>
+            </div>
+            <p className="text-sm font-black mt-1.5">Sign & Images</p>
+            <p className="text-xs text-teal-100 font-semibold">వినికిడి లేని వారికి</p>
+          </button>
+        </div>
+
+        {/* Missed Call SOS Card (Feature Phone Friendly) */}
+        <div className="bg-white border-2 border-emerald-500 rounded-2xl p-3.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-extrabold text-emerald-700 uppercase">
+                📞 No Smartphone / No Internet Needed
+              </span>
+              <h3 className="text-base font-black text-slate-900 mt-0.5">
+                Give Missed Call to 1800-RESCUE
+              </h3>
+              <p className="text-xs text-slate-600">
+                1800-RESCUE కు మిస్డ్ కాల్ ఇవ్వండి (ఉచితం)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSpeak('Dialing 1800 RESCUE. AI Detected: Kukatpally, Need Water');
+                onTriggerMissedCall();
+              }}
+              className="shrink-0 bg-[#25D366] hover:bg-emerald-600 text-white font-black text-xs px-3.5 py-2.5 rounded-xl shadow active:scale-95 transition"
+            >
+              📞 Call Now
+            </button>
+          </div>
+
+          {missedCallState === 'calling' && (
+            <div className="mt-2.5 bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-xs font-bold text-amber-900 flex items-center gap-2">
+              <span className="animate-spin">⏳</span> Ringing 1800-RESCUE... Auto-disconnecting missed call...
+            </div>
+          )}
+
+          {missedCallState === 'detected' && (
+            <div className="mt-2.5 bg-emerald-50 border border-emerald-400 rounded-xl p-2.5">
+              <p className="text-sm font-black text-emerald-900">
+                🤖 AI Detected: Kukatpally, Need Water
+              </p>
+              <p className="text-xs text-emerald-800 mt-0.5">
+                AI గుర్తించింది: కూకట్‌పల్లి, నీరు కావాలి • Cell-tower location locked ✓✓
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  window.RescueAI.HomeTab = HomeTab;
+})();
+
+</script>
+
+<!-- src/components/BlindModeTab.jsx -->
+<script type="text/babel">
+// Blind Mode Tab: Press & Speak Mic, Touch-to-Speak Every Button, Audio Instructions, Shake 3x SOS
+(function () {
+  window.RescueAI = window.RescueAI || {};
+  const { useState, useEffect, useRef } = React;
+
+  function BlindModeTab({ onSpeak, onAddLog, onTriggerMeshHop }) {
+    const [listening, setListening] = useState(false);
+    const [heardResult, setHeardResult] = useState('');
+    const [audioPlaying, setAudioPlaying] = useState(false);
+    const [shakeCount, setShakeCount] = useState(0);
+    const [shakeSosSent, setShakeSosSent] = useState(false);
+    const [lastSpokenBtn, setLastSpokenBtn] = useState('Every button speaks its name when touched');
+    const lastAccelRef = useRef({ x: 0, y: 0, z: 0, lastTime: 0 });
+
+    const shakeStepRef = useRef(null);
+
+    const handleShakeStep = () => {
+      setShakeCount((prev) => {
+        const next = prev >= 3 ? 1 : prev + 1;
+        if (next === 3) {
+          setShakeSosSent(true);
+          window.RescueAI.audio.vibrate([400, 150, 400, 150, 500]);
+          onSpeak('SOS Sent by Shake! Stay inside, help is coming.', { tone: 'sos' });
+          onAddLog('Mesh Agent', 'SOS Sent by Shake (3 shakes detected) -> Hopping to Warehouse');
+          onTriggerMeshHop();
+        } else {
+          window.RescueAI.audio.vibrate([120]);
+          onSpeak(`Shake ${next} of 3 detected`);
+        }
+        return next;
+      });
+    };
+
+    shakeStepRef.current = handleShakeStep;
+
+    // Real mobile accelerometer Shake Phone 3x listener
+    useEffect(() => {
+      const handleMotion = (event) => {
+        const acc = event.accelerationIncludingGravity;
+        if (!acc) return;
+        const now = Date.now();
+        if (now - lastAccelRef.current.lastTime < 350) return;
+
+        const delta =
+          Math.abs((acc.x || 0) - lastAccelRef.current.x) +
+          Math.abs((acc.y || 0) - lastAccelRef.current.y) +
+          Math.abs((acc.z || 0) - lastAccelRef.current.z);
+
+        lastAccelRef.current = { x: acc.x || 0, y: acc.y || 0, z: acc.z || 0, lastTime: now };
+
+        if (delta > 26 && shakeStepRef.current) {
+          shakeStepRef.current();
+        }
+      };
+
+      window.addEventListener('devicemotion', handleMotion);
+      return () => window.removeEventListener('devicemotion', handleMotion);
+    }, []);
+
+    const handlePressAndSpeak = () => {
+      setListening(true);
+      setHeardResult('');
+      onSpeak('Listening. Please speak your need.', { tone: 'tap' });
+
+      setTimeout(() => {
+        setListening(false);
+        const msg = 'Listening... Heard: Naku Water Kavali - Location: Kukatpally';
+        setHeardResult(msg);
+        onSpeak('Heard: Naku Water Kavali. Location: Kukatpally. Sending help now.');
+        onAddLog('Voice Agent', 'Heard Need Water (Naku Water Kavali - Kukatpally)');
+      }, 650);
+    };
+
+    const handlePlayInstructions = () => {
+      setAudioPlaying(true);
+      onSpeak('Stay inside, Help is coming in 10 mins. Lopale undandi, padi nimishallo sahayam vastundi.', {
+        tone: 'tap'
+      });
+      setTimeout(() => setAudioPlaying(false), 3800);
+    };
+
+    const speakButtonName = (nameEn, nameTe) => {
+      const label = `${nameEn} — ${nameTe}`;
+      setLastSpokenBtn(label);
+      onSpeak(`${nameEn}. ${nameTe}`);
+      onAddLog('Voice Agent', `Button spoken for Blind user: ${nameEn}`);
+    };
+
+    return (
+      <div className="space-y-3.5 pb-4">
+        {/* Header Card */}
+        <div className="bg-indigo-900 text-white rounded-2xl p-3.5 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider bg-indigo-700 px-2.5 py-1 rounded-full">
+              🔊 Blind Accessibility • ఆడియో మోడ్
+            </span>
+            <span className="text-xs font-bold text-indigo-200">Touch-to-Speak ON</span>
+          </div>
+          <p className="text-sm font-bold mt-2">
+            Every button speaks its name when touched • ప్రతి బటన్ నొక్కితే దాని పేరు వినిపిస్తుంది
+          </p>
+          <div className="mt-2 bg-indigo-950/70 rounded-xl px-3 py-1.5 text-xs text-amber-300 font-semibold">
+            🔊 Last spoken: {lastSpokenBtn}
+          </div>
+        </div>
+
+        {/* 1. BIG MIC BUTTON: Press & Speak */}
+        <div className="bg-white border-2 border-indigo-400 rounded-2xl p-4 shadow-md text-center">
+          <button
+            type="button"
+            onClick={handlePressAndSpeak}
+            onFocus={() => setLastSpokenBtn('Press and Speak Microphone Button')}
+            className={`w-full py-6 px-4 rounded-2xl text-white font-black shadow-lg transition active:scale-95 flex flex-col items-center justify-center gap-2 ${
+              listening
+                ? 'bg-red-600 animate-pulse ring-4 ring-red-200'
+                : 'bg-indigo-600 hover:bg-indigo-700'
+            }`}
+          >
+            <span className="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center text-5xl shadow-inner">
+              🎙️
+            </span>
+            <span className="text-2xl tracking-tight">
+              {listening ? 'LISTENING...' : 'Press & Speak'}
+            </span>
+            <span className="text-base font-bold text-indigo-100">
+              నొక్కి మాట్లాడండి (Telugu / English)
+            </span>
+          </button>
+
+          {(listening || heardResult) && (
+            <div className="mt-3 bg-emerald-50 border-2 border-emerald-400 rounded-xl p-3 text-left">
+              <p className="text-xs font-extrabold text-emerald-700 uppercase">
+                🎙️ Voice AI Result
+              </p>
+              <p className="text-sm font-black text-slate-900 mt-1">
+                {listening
+                  ? 'Listening... Speak in Telugu or English...'
+                  : heardResult}
+              </p>
+              {!listening && (
+                <p className="text-xs text-emerald-800 mt-1 font-semibold">
+                  విన్నది: నాకు నీరు కావాలి • ప్రాంతం: కూకట్‌పల్లి ✓✓
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 2. AUDIO INSTRUCTIONS */}
+        <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-3.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-extrabold text-amber-800 uppercase">
+                📢 Audio Instructions • ఆడియో సూచనలు
+              </p>
+              <p className="text-base font-black text-slate-900 mt-0.5">
+                "Stay inside, Help is coming in 10 mins"
+              </p>
+              <p className="text-xs font-bold text-amber-900 mt-0.5">
+                "లోపలే ఉండండి, 10 నిమిషాల్లో సహాయం వస్తుంది"
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handlePlayInstructions}
+              className={`shrink-0 px-4 py-3 rounded-xl font-black text-xs text-white shadow transition active:scale-95 ${
+                audioPlaying ? 'bg-emerald-600 animate-pulse' : 'bg-amber-600 hover:bg-amber-700'
+              }`}
+            >
+              {audioPlaying ? '🔊 Playing...' : '▶ Play Audio'}
+            </button>
+          </div>
+          {/* Soundwave visualizer */}
+          <div className="flex items-end gap-1 h-5 mt-2.5 px-1" aria-hidden="true">
+            {[40, 80, 55, 95, 65, 90, 45, 75, 60, 85, 50, 70].map((h, i) => (
+              <div
+                key={i}
+                className={`flex-1 rounded-full transition-all duration-300 ${
+                  audioPlaying ? 'bg-amber-600 animate-bounce' : 'bg-amber-300'
+                }`}
+                style={{
+                  height: audioPlaying ? `${h}%` : '30%',
+                  animationDelay: `${i * 60}ms`
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* 3. SHAKE PHONE SOS (3x) */}
+        <div className="bg-red-50 border-2 border-red-400 rounded-2xl p-3.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-extrabold text-red-700 uppercase">
+                📳 Shake Phone SOS • ఫోన్ 3 సార్లు ఊపండి
+              </p>
+              <p className="text-sm font-black text-slate-900 mt-0.5">
+                Shake 3 times = Automatic SOS Sent
+              </p>
+              <p className="text-xs text-slate-600">
+                Shakes detected: <span className="font-black text-red-700">{shakeCount} / 3</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleShakeStep}
+              className="shrink-0 bg-red-600 hover:bg-red-700 text-white font-black text-xs px-3.5 py-3 rounded-xl shadow active:scale-90 transition"
+            >
+              📳 Shake ({shakeCount}/3)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mt-2.5">
+            {[1, 2, 3].map((step) => (
+              <div
+                key={step}
+                className={`h-2.5 rounded-full transition-all ${
+                  shakeCount >= step ? 'bg-red-600' : 'bg-red-200'
+                }`}
+              />
+            ))}
+          </div>
+
+          {shakeSosSent && (
+            <div className="mt-2.5 bg-red-600 text-white rounded-xl p-2.5 font-black text-sm flex items-center justify-between shadow">
+              <span>🚨 SOS Sent by Shake!</span>
+              <span className="text-xs font-semibold">ఫోన్ ఊపి SOS పంపబడింది ✓✓</span>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Every Button Speaks Its Name When Touched */}
+        <div>
+          <p className="text-xs font-extrabold text-slate-700 uppercase mb-2 px-1">
+            Touch Any Tactile Button to Hear Name • తాకితే పేరు చెబుతుంది
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              { icon: '💧', en: 'Need Water', te: 'నీరు కావాలి', bg: 'bg-sky-700' },
+              { icon: '🍚', en: 'Need Food', te: 'ఆహారం కావాలి', bg: 'bg-orange-600' },
+              { icon: '💊', en: 'Need Medicine', te: 'మందులు కావాలి', bg: 'bg-pink-700' },
+              { icon: '🚤', en: 'Need Rescue Boat', te: 'పడవ సహాయం కావాలి', bg: 'bg-emerald-700' }
+            ].map((item) => (
+              <button
+                key={item.en}
+                type="button"
+                onClick={() => speakButtonName(item.en, item.te)}
+                onMouseEnter={() => setLastSpokenBtn(`${item.en} (${item.te})`)}
+                className={`${item.bg} text-white rounded-2xl p-3.5 text-left shadow-md active:scale-95 transition`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl">{item.icon}</span>
+                  <span className="text-sm">🔊</span>
+                </div>
+                <p className="text-sm font-black mt-1.5">{item.en}</p>
+                <p className="text-xs font-semibold opacity-90">{item.te}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  window.RescueAI.BlindModeTab = BlindModeTab;
+})();
+
+</script>
+
+<!-- src/components/DeafModeTab.jsx -->
+<script type="text/babel">
+// Deaf Mode Tab: Sign Language Video, Silent Red Flash + Vibrate Alert, 4 Image Cards, Helper Video Call
+(function () {
+  window.RescueAI = window.RescueAI || {};
+  const { useState, useEffect } = React;
+
+  const SIGN_STEPS = [
+    { label: '1. HELP', te: 'సహాయం' },
+    { label: '2. IS COMING', te: 'వస్తోంది' },
+    { label: '3. STAY SAFE', te: 'సురక్షితంగా ఉండండి' }
+  ];
+
+  function DeafModeTab({ onAddLog, onTriggerSilentFlash }) {
+    const {
+      SignLanguageAvatar,
+      WaterIllustration,
+      FoodIllustration,
+      MedicineIllustration,
+      DoctorIllustration
+    } = window.RescueAI.Illustrations;
+
+    const [playingSign, setPlayingSign] = useState(false);
+    const [signStep, setSignStep] = useState(0);
+    const [selectedImageNeed, setSelectedImageNeed] = useState(null);
+    const [videoCallState, setVideoCallState] = useState('idle'); // idle | connecting | joined
+
+    useEffect(() => {
+      if (!playingSign) return;
+      const interval = setInterval(() => {
+        setSignStep((s) => (s + 1) % 3);
+      }, 950);
+      return () => clearInterval(interval);
+    }, [playingSign]);
+
+    const handlePlaySignVideo = () => {
+      const next = !playingSign;
+      setPlayingSign(next);
+      if (next) {
+        onAddLog('Sign Agent', 'Showing Sign Video: "Help is Coming, Stay Safe"');
+      }
+    };
+
+    const handleImageSelect = (need) => {
+      setSelectedImageNeed(need);
+      window.RescueAI.audio.vibrate([120]);
+      onAddLog('Sign Agent', `Visual Card Selected: Need ${need.name} (No typing/speaking needed)`);
+    };
+
+    const handleConnectHelper = () => {
+      if (videoCallState !== 'idle') return;
+      setVideoCallState('connecting');
+      window.RescueAI.audio.vibrate([100, 80, 100]);
+      onAddLog('Sign Agent', 'Connecting to ISL Sign Language Helper...');
+      setTimeout(() => {
+        setVideoCallState('joined');
+        window.RescueAI.audio.vibrate([200]);
+        onAddLog('Sign Agent', 'Sign Language Helper Joined live video call');
+      }, 1400);
+    };
+
+    const imageCards = [
+      {
+        id: 'Water',
+        name: 'Water',
+        te: 'నీరు',
+        Illustration: WaterIllustration,
+        border: 'border-sky-400',
+        bg: 'bg-sky-50'
+      },
+      {
+        id: 'Food',
+        name: 'Food',
+        te: 'ఆహారం',
+        Illustration: FoodIllustration,
+        border: 'border-amber-400',
+        bg: 'bg-amber-50'
+      },
+      {
+        id: 'Medicine',
+        name: 'Medicine',
+        te: 'మందులు',
+        Illustration: MedicineIllustration,
+        border: 'border-pink-400',
+        bg: 'bg-pink-50'
+      },
+      {
+        id: 'Doctor',
+        name: 'Doctor',
+        te: 'డాక్టర్',
+        Illustration: DoctorIllustration,
+        border: 'border-emerald-400',
+        bg: 'bg-emerald-50'
+      }
+    ];
+
+    return (
+      <div className="space-y-3.5 pb-4">
+        {/* Header Banner */}
+        <div className="bg-teal-900 text-white rounded-2xl p-3.5 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider bg-teal-700 px-2.5 py-1 rounded-full">
+              🤟 Deaf Visual Mode • వీడియో + చిత్రాలు
+            </span>
+            <span className="text-xs font-bold text-teal-200">🔇 100% Visual</span>
+          </div>
+          <p className="text-sm font-bold mt-2">
+            Sign Language Video, Red Flash Alerts & 1-Tap Picture Cards
+          </p>
+          <p className="text-xs text-teal-200">
+            టైప్ చేయడం లేదా వినడం అవసరం లేదు — చిత్రం నొక్కండి చాలు
+          </p>
+        </div>
+
+        {/* 1. SIGN LANGUAGE VIDEO CARD */}
+        <div className="bg-white border-2 border-teal-500 rounded-2xl p-3.5 shadow-md">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-extrabold text-teal-800 uppercase">
+              🤟 Sign Language Video • సైగ భాష వీడియో
+            </span>
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                playingSign ? 'bg-red-100 text-red-700 animate-pulse' : 'bg-slate-100 text-slate-700'
+              }`}
+            >
+              {playingSign ? '● PLAYING ISL' : 'OFFLINE READY'}
+            </span>
+          </div>
+
+          <div className="relative rounded-2xl overflow-hidden bg-slate-900">
+            <SignLanguageAvatar playing={playingSign} step={signStep} />
+
+            {/* Live Sign Caption Overlay */}
+            <div className="absolute bottom-2 left-2 right-2 bg-black/80 backdrop-blur-sm text-white rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-black text-amber-300">
+                  {playingSign ? SIGN_STEPS[signStep].label : 'ISL MESSAGE'}
+                </p>
+                <p className="text-sm font-extrabold leading-tight">
+                  "Help is Coming, Stay Safe"
+                </p>
+                <p className="text-[11px] text-teal-200">
+                  "సహాయం వస్తోంది, సురక్షితంగా ఉండండి"
+                </p>
+              </div>
+              {playingSign && (
+                <span className="text-xs font-bold bg-teal-600 px-2 py-1 rounded-lg">
+                  {SIGN_STEPS[signStep].te}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Progress indicator */}
+          <div className="grid grid-cols-3 gap-1.5 my-2.5">
+            {SIGN_STEPS.map((st, idx) => (
+              <div
+                key={st.label}
+                className={`text-center py-1 rounded-lg text-[11px] font-bold transition ${
+                  playingSign && signStep === idx
+                    ? 'bg-teal-600 text-white'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {st.label}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handlePlaySignVideo}
+            className={`w-full py-3 rounded-xl font-black text-sm text-white shadow transition active:scale-95 ${
+              playingSign ? 'bg-slate-800 hover:bg-slate-900' : 'bg-teal-600 hover:bg-teal-700'
+            }`}
+          >
+            {playingSign ? '⏸ Pause Sign Video' : '▶ Play Sign Video'}
+          </button>
+        </div>
+
+        {/* 2. SILENT FLASH ALERT */}
+        <div className="bg-red-50 border-2 border-red-500 rounded-2xl p-3.5 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-extrabold text-red-700 uppercase">
+                🚨 Silent Visual Alert • శబ్దం లేని ఫ్లాష్ అలర్ట్
+              </span>
+              <h3 className="text-base font-black text-slate-900 mt-0.5">
+                Red Screen Flash + Vibration (No Sound)
+              </h3>
+              <p className="text-xs text-slate-600">
+                శబ్దం లేకుండా స్క్రీన్ ఎరుపు రంగులో మెరుస్తుంది + వైబ్రేషన్ వస్తుంది
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onTriggerSilentFlash}
+              className="shrink-0 bg-red-600 hover:bg-red-700 text-white font-black text-xs px-3.5 py-3 rounded-xl shadow-md active:scale-95 transition"
+            >
+              ⚡ Test Flash Alert
+            </button>
+          </div>
+        </div>
+
+        {/* 3. IMAGE COMMUNICATION (4 Big Cards) */}
+        <div className="bg-white border-2 border-slate-200 rounded-2xl p-3.5 shadow-sm">
+          <div className="mb-2.5">
+            <h3 className="text-sm font-black text-slate-900">
+              Tap Picture to Ask for Help • చిత్రం నొక్కండి
+            </h3>
+            <p className="text-xs text-slate-600">
+              No typing or speaking needed • టైప్ లేదా మాట్లాడటం అవసరం లేదు
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {imageCards.map((card) => {
+              const CardIllustration = card.Illustration;
+              const isSelected = selectedImageNeed && selectedImageNeed.id === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => handleImageSelect(card)}
+                  className={`rounded-2xl p-3 border-2 flex flex-col items-center text-center transition active:scale-95 ${
+                    isSelected
+                      ? 'bg-emerald-600 border-emerald-800 text-white ring-4 ring-emerald-200 shadow-lg'
+                      : `${card.bg} ${card.border} text-slate-900 hover:brightness-95 shadow-sm`
+                  }`}
+                >
+                  <div className="bg-white rounded-2xl p-1.5 shadow-sm mb-2">
+                    <CardIllustration className="w-16 h-16" />
+                  </div>
+                  <p className="text-base font-black">{card.name}</p>
+                  <p className={`text-xs font-bold ${isSelected ? 'text-emerald-100' : 'text-slate-700'}`}>
+                    {card.te}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedImageNeed && (
+            <div className="mt-3 bg-emerald-50 border-2 border-emerald-500 rounded-xl p-3">
+              <p className="text-sm font-black text-emerald-900">
+                ✅ Selected: Need {selectedImageNeed.name}, No typing or speaking needed
+              </p>
+              <p className="text-xs font-bold text-emerald-800 mt-0.5">
+                ఎంచుకున్నారు: {selectedImageNeed.te} కావాలి • Mesh నెట్‌వర్క్‌కు పంపబడింది ✓✓
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* 4. VIDEO CALL CARD: Connect to Sign Language Helper */}
+        <div className="bg-slate-900 text-white rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-extrabold text-emerald-400 uppercase">
+                📹 Live ISL Interpreter • సైన్ లాంగ్వేజ్ సహాయకుడు
+              </span>
+              <h3 className="text-base font-black mt-0.5">
+                Connect to Sign Language Helper
+              </h3>
+              <p className="text-xs text-slate-300">
+                సైగ భాష తెలిసిన వాలంటీర్‌తో వీడియో కాల్
+              </p>
+            </div>
+            {videoCallState === 'idle' && (
+              <button
+                type="button"
+                onClick={handleConnectHelper}
+                className="shrink-0 bg-[#25D366] hover:bg-emerald-600 text-slate-950 font-black text-xs px-3.5 py-3 rounded-xl shadow active:scale-95 transition"
+              >
+                📹 Connect
+              </button>
+            )}
+          </div>
+
+          {videoCallState === 'connecting' && (
+            <div className="mt-3 bg-slate-800 border border-amber-400 rounded-xl p-3 flex items-center gap-3">
+              <span className="h-3 w-3 rounded-full bg-amber-400 animate-ping"></span>
+              <div>
+                <p className="text-sm font-black text-amber-300">Connecting...</p>
+                <p className="text-xs text-slate-300">Matching nearest offline-relay ISL helper...</p>
+              </div>
+            </div>
+          )}
+
+          {videoCallState === 'joined' && (
+            <div className="mt-3 bg-slate-800 border-2 border-emerald-500 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-black text-emerald-400">
+                  ✅ Connecting... Helper Joined
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVideoCallState('idle')}
+                  className="text-xs bg-red-600 hover:bg-red-700 text-white font-bold px-2.5 py-1 rounded-lg"
+                >
+                  End Call
+                </button>
+              </div>
+              <div className="rounded-xl overflow-hidden">
+                <SignLanguageAvatar playing={true} step={1} compact={true} />
+              </div>
+              <p className="text-xs font-semibold text-emerald-100 bg-slate-900/90 p-2 rounded-lg">
+                🤟 Ananya (ISL Helper): "I can see you clearly! Help & Water are on the way to Kukatpally."
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  window.RescueAI.DeafModeTab = DeafModeTab;
+})();
+
+</script>
+
+<!-- src/components/MeshHeroTab.jsx -->
+<script type="text/babel">
+// Mesh & Hero Tab: Offline Mesh Hop Animation + Missed Call SOS + Hero Network Map (Green Dots)
+(function () {
+  window.RescueAI = window.RescueAI || {};
+  const { useState } = React;
+
+  const MESH_NODES = [
+    { id: 1, title: 'Phone 1', sub: 'Your Phone (SOS)', te: 'మీ ఫోన్', dist: '0m' },
+    { id: 2, title: 'Phone 2', sub: 'Ramesh Relay', te: 'రమేష్ ఫోన్', dist: '120m' },
+    { id: 3, title: 'Phone 3', sub: 'Lakshmi Relay', te: 'లక్ష్మి ఫోన్', dist: '280m' },
+    { id: 4, title: 'Reached Warehouse', sub: 'Kukatpally Hub', te: 'గిడ్డంగి చేరింది', dist: '450m' }
+  ];
+
+  const HEROES = [
+    {
+      id: 'raju',
+      name: 'Auto Driver Raju',
+      distance: '500m away',
+      status: 'Accepted to deliver Medicine for Rs.150',
+      te: 'ఆటో డ్రైవర్ రాజు - 500మీ దూరంలో - రూ.150 కి మందులు తెస్తున్నారు',
+      badge: '🛺 Auto Rickshaw • Active',
+      x: 68,
+      y: 38
+    },
+    {
+      id: 'padma',
+      name: 'Nurse Padma',
+      distance: '320m away',
+      status: 'Ready with First-Aid Kit (Free)',
+      te: 'నర్స్ పద్మ - 320మీ దూరంలో - ప్రథమ చికిత్స కిట్ సిద్ధంగా ఉంది',
+      badge: '🩺 Medical Hero',
+      x: 34,
+      y: 62
+    },
+    {
+      id: 'suresh',
+      name: 'Boatman Suresh',
+      distance: '750m away',
+      status: 'Inflatable Rescue Boat • 4 seats',
+      te: 'సురేష్ - 750మీ దూరంలో - రెస్క్యూ బోట్ సిద్ధం',
+      badge: '🚤 Flood Boat',
+      x: 78,
+      y: 72
+    }
+  ];
+
+  function MeshHeroTab({
+    onSpeak,
+    meshHop,
+    onTriggerMeshHop,
+    missedCallState,
+    onTriggerMissedCall,
+    onAddLog
+  }) {
+    const [selectedHero, setSelectedHero] = useState(HEROES[0]);
+    const [acceptedDelivery, setAcceptedDelivery] = useState(false);
+
+    return (
+      <div className="space-y-3.5 pb-4">
+        {/* 1. OFFLINE MESH HOPPING ANIMATION */}
+        <div className="bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-700">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600 text-white px-2.5 py-0.5 rounded-full">
+                📡 NO INTERNET • 0G MESH ACTIVE
+              </span>
+              <h2 className="text-base font-black mt-1.5">
+                Offline Mesh Hopping • ఇంటర్నెట్ లేని మెష్
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSpeak('SOS hopping Phone 1 to Phone 2 to Phone 3 to Reached Warehouse without internet');
+                onTriggerMeshHop();
+              }}
+              className="shrink-0 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3 py-2 rounded-xl shadow active:scale-95 transition"
+            >
+              🔄 Replay Hop
+            </button>
+          </div>
+
+          {/* Chain status label */}
+          <div className="mt-2.5 bg-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-amber-300">
+            SOS hopping Phone 1 → Phone 2 → Phone 3 → Reached Warehouse
+          </div>
+
+          {/* Animated 4-node chain */}
+          <div className="mt-4 relative">
+            <div className="grid grid-cols-4 gap-1.5 relative z-10">
+              {MESH_NODES.map((node, idx) => {
+                const reached = meshHop >= idx;
+                const active = meshHop === idx;
+                return (
+                  <div key={node.id} className="flex flex-col items-center text-center">
+                    <div
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl font-black border-2 transition-all duration-300 ${
+                        active
+                          ? 'bg-emerald-400 text-slate-950 border-white scale-110 ring-4 ring-emerald-400/40'
+                          : reached
+                          ? 'bg-emerald-700 text-white border-emerald-400'
+                          : 'bg-slate-800 text-slate-400 border-slate-600'
+                      }`}
+                    >
+                      {idx === 3 ? '🏠' : '📱'}
+                    </div>
+                    <p className="text-[11px] font-black mt-1.5 leading-tight">{node.title}</p>
+                    <p className="text-[9px] text-slate-300 leading-tight">{node.te}</p>
+                    <span className="text-[9px] text-emerald-300 font-bold mt-0.5">{node.dist}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between text-xs bg-emerald-950/80 border border-emerald-700 rounded-xl px-3 py-2">
+            <span className="font-bold text-emerald-300">
+              {meshHop === 3
+                ? '✅ Reached Warehouse without Internet!'
+                : `📡 Hopping packet: Step ${meshHop + 1} of 4...`}
+            </span>
+            <span className="text-slate-300 font-semibold">Bluetooth + Wi-Fi Direct</span>
+          </div>
+        </div>
+
+        {/* 2. MISSED CALL SOS */}
+        <div className="bg-white border-2 border-emerald-500 rounded-2xl p-3.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-extrabold text-emerald-700 uppercase">
+                📞 Feature Phone SOS • మిస్డ్ కాల్ SOS
+              </span>
+              <h3 className="text-base font-black text-slate-900 mt-0.5">
+                Give Missed Call to 1800-RESCUE
+              </h3>
+              <p className="text-xs text-slate-600">
+                1800-RESCUE కు మిస్డ్ కాల్ ఇవ్వండి — AI గుర్తిస్తుంది
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSpeak('Give Missed Call to 1800 RESCUE. AI Detected: Kukatpally, Need Water');
+                onTriggerMissedCall();
+              }}
+              className="shrink-0 bg-[#25D366] hover:bg-emerald-600 text-white font-black text-xs px-3.5 py-2.5 rounded-xl shadow active:scale-95 transition"
+            >
+              📞 Missed Call
+            </button>
+          </div>
+
+          {missedCallState === 'calling' && (
+            <div className="mt-2.5 bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-xs font-bold text-amber-900">
+              ⏳ Ringing 1800-RESCUE... Hanging up automatically (Zero balance needed)...
+            </div>
+          )}
+
+          {missedCallState === 'detected' && (
+            <div className="mt-2.5 bg-emerald-50 border border-emerald-400 rounded-xl p-2.5">
+              <p className="text-sm font-black text-emerald-900">
+                🤖 AI Detected: Kukatpally, Need Water
+              </p>
+              <p className="text-xs text-emerald-800">
+                AI గుర్తించింది: కూకట్‌పల్లి, నీరు కావాలి ✓✓
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* 3. HERO NETWORK MAP WITH GREEN DOTS */}
+        <div className="bg-white border-2 border-emerald-600 rounded-2xl p-3.5 shadow-md">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <span className="text-[11px] font-extrabold text-emerald-700 uppercase">
+                🟢 Hero Network • స్థానిక హీరోల మ్యాప్
+              </span>
+              <h3 className="text-base font-black text-slate-900">
+                Kukatpally Flood Zone Helpers
+              </h3>
+            </div>
+            <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
+              3 Green Dots
+            </span>
+          </div>
+
+          {/* Interactive SVG Map */}
+          <div className="relative rounded-2xl overflow-hidden border border-emerald-200 bg-[#ECFDF5]">
+            <svg viewBox="0 0 320 180" className="w-full h-44" role="img" aria-label="Kukatpally Hero Network Map">
+              {/* Flooded blue areas */}
+              <path d="M0 115 Q80 95 150 130 T320 120 L320 180 L0 180 Z" fill="#BAE6FD" opacity="0.7" />
+              <path d="M180 0 Q220 55 320 45 L320 0 Z" fill="#BAE6FD" opacity="0.55" />
+              {/* Roads */}
+              <path d="M15 90 L305 55" stroke="#CBD5E1" strokeWidth="10" strokeLinecap="round" />
+              <path d="M120 15 L145 168" stroke="#CBD5E1" strokeWidth="8" strokeLinecap="round" />
+              {/* Route from Raju to User */}
+              <path
+                d="M128 82 L218 68"
+                stroke="#16A34A"
+                strokeWidth="3.5"
+                strokeDasharray="6 4"
+                strokeLinecap="round"
+              />
+              {/* Relief Warehouse */}
+              <g transform="translate(262, 18)">
+                <rect x="-14" y="-10" width="28" height="20" rx="5" fill="#0F172A" />
+                <text x="0" y="4" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="bold">HUB</text>
+              </g>
+              {/* Your SOS Pin */}
+              <g transform="translate(128, 82)">
+                <circle r="14" fill="#EF4444" opacity="0.22" />
+                <circle r="7" fill="#DC2626" stroke="#ffffff" strokeWidth="2.5" />
+                <text x="0" y="21" textAnchor="middle" fill="#991B1B" fontSize="9" fontWeight="bold">YOU</text>
+              </g>
+              {/* Green Dots for Heroes */}
+              {HEROES.map((hero) => {
+                const cx = (hero.x / 100) * 320;
+                const cy = (hero.y / 100) * 180;
+                const active = selectedHero.id === hero.id;
+                return (
+                  <g
+                    key={hero.id}
+                    transform={`translate(${cx}, ${cy})`}
+                    onClick={() => {
+                      setSelectedHero(hero);
+                      onSpeak(`${hero.name}, ${hero.distance}. ${hero.status}`);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <circle r={active ? 18 : 12} fill="#22C55E" opacity="0.28" />
+                    <circle
+                      r={active ? 9 : 7}
+                      fill="#16A34A"
+                      stroke="#ffffff"
+                      strokeWidth="2.5"
+                    />
+                    <text
+                      x="0"
+                      y="-12"
+                      textAnchor="middle"
+                      fill="#065F46"
+                      fontSize="9"
+                      fontWeight="bold"
+                    >
+                      {hero.name.split(' ').slice(-1)[0]}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          {/* Highlighted Hero Card (Raju featured) */}
+          <div className="mt-3 bg-emerald-50 border-2 border-emerald-400 rounded-xl p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-200 px-2 py-0.5 rounded-full">
+                {selectedHero.badge}
+              </span>
+              <span className="text-xs font-black text-emerald-700">🟢 {selectedHero.distance}</span>
+            </div>
+            <p className="text-sm font-black text-slate-900 mt-1.5">
+              {selectedHero.name} - {selectedHero.distance} - {selectedHero.status}
+            </p>
+            <p className="text-xs text-emerald-900 mt-0.5 font-semibold">{selectedHero.te}</p>
+
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAcceptedDelivery(true);
+                  onSpeak(`Confirmed ${selectedHero.name}. Help is on the way.`);
+                  onAddLog('Hero Agent', `Confirmed ${selectedHero.name} (${selectedHero.distance})`);
+                }}
+                className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs py-2.5 rounded-xl shadow active:scale-95 transition"
+              >
+                {acceptedDelivery ? '✅ Delivery Confirmed ✓✓' : '✓ Confirm Hero Delivery'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedHero(HEROES[0])}
+                className="bg-white border border-emerald-400 text-emerald-900 font-bold text-xs px-3 py-2.5 rounded-xl"
+              >
+                Raju
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  window.RescueAI.MeshHeroTab = MeshHeroTab;
+})();
+
+</script>
+
+<!-- src/components/LiveAgentsTab.jsx -->
+<script type="text/babel">
+// Live Feed & AI Agents Logs Tab
+(function () {
+  window.RescueAI = window.RescueAI || {};
+
+  function LiveAgentsTab({ logs, liveRequests, onSpeak, onSimulateArrival, onAddLog }) {
+    return (
+      <div className="space-y-3.5 pb-4">
+        {/* 1. LIVE FEED (WhatsApp Delivery & Arrival Flash Card) */}
+        <div className="bg-white border-2 border-[#25D366] rounded-2xl p-4 shadow-md">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-600 animate-ping"></span>
+              LIVE FEED • లైవ్ స్టేటస్
+            </span>
+            <span className="text-xs font-bold text-emerald-700">✓✓ Offline Sync</span>
+          </div>
+
+          <div className="mt-3 bg-[#E7F8ED] rounded-xl p-3 border border-emerald-300">
+            <p className="text-base font-black text-slate-900 leading-snug">
+              🛺 Raju picked up Water, 5 mins away - You will get Vibration + Flash when he arrives
+            </p>
+            <p className="text-xs font-bold text-emerald-900 mt-1">
+              రాజు నీరు తీసుకున్నారు, 5 నిమిషాల్లో వస్తారు — రాగానే వైబ్రేషన్ + ఫ్లాష్ వస్తుంది
+            </p>
+          </div>
+
+          {liveRequests && liveRequests.length > 0 && (
+            <div className="mt-2.5 space-y-2">
+              {liveRequests.map((req) => (
+                <div key={req.id} className="bg-red-50 border border-red-300 rounded-xl p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-red-700">
+                      🆘 {req.name} • {req.location}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500">{req.time}</span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-900 mt-0.5">
+                    Need: {req.need} • People: {req.people} — Volunteer is on the way ✓✓
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Progress route */}
+          <div className="mt-3">
+            <div className="flex justify-between text-[11px] font-bold text-slate-600 mb-1">
+              <span>Warehouse ✓</span>
+              <span className="text-emerald-700">Raju (500m) 🛺</span>
+              <span>Your Home</span>
+            </div>
+            <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
+              <div className="bg-[#25D366] h-full w-2/3 rounded-full transition-all duration-500"></div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() =>
+                onSpeak(
+                  'Raju picked up Water, 5 mins away. You will get Vibration and Flash when he arrives.'
+                )
+              }
+              className="bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs py-2.5 rounded-xl shadow active:scale-95 transition"
+            >
+              🔊 Read Status Aloud
+            </button>
+            <button
+              type="button"
+              onClick={onSimulateArrival}
+              className="bg-red-600 hover:bg-red-700 text-white font-black text-xs py-2.5 rounded-xl shadow active:scale-95 transition"
+            >
+              ⚡ Simulate Arrival Flash
+            </button>
+          </div>
+        </div>
+
+        {/* 2. AI AGENTS LOGS */}
+        <div className="bg-slate-950 text-slate-100 rounded-2xl p-4 shadow-md border border-slate-800">
+          <div className="flex items-center justify-between mb-2.5">
+            <div>
+              <span className="text-[11px] font-extrabold text-emerald-400 uppercase tracking-wider">
+                🤖 AI AGENTS LOGS • AI ఏజెంట్ల లైవ్ లాగ్స్
+              </span>
+              <h3 className="text-sm font-black text-white">
+                Autonomous Offline Coordination
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onAddLog('Mesh Agent', 'Pinged 4 nearby village phones (0G OK)');
+                onSpeak('Mesh Agent found 4 phones. Hero Agent found Raju.');
+              }}
+              className="bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-lg"
+            >
+              + Refresh Agents
+            </button>
+          </div>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {logs.map((entry) => {
+              const badgeColors = {
+                'Mesh Agent': 'bg-sky-900 text-sky-300 border-sky-700',
+                'Voice Agent': 'bg-indigo-900 text-indigo-300 border-indigo-700',
+                'Sign Agent': 'bg-teal-900 text-teal-300 border-teal-700',
+                'Hero Agent': 'bg-emerald-900 text-emerald-300 border-emerald-700'
+              };
+              const style = badgeColors[entry.agent] || 'bg-slate-800 text-slate-300 border-slate-700';
+
+              return (
+                <div
+                  key={entry.id}
+                  onClick={() => onSpeak(`${entry.agent}: ${entry.message}`)}
+                  className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex items-start justify-between gap-2 cursor-pointer hover:border-slate-600 transition"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${style}`}>
+                        {entry.agent}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono">{entry.time}</span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-100 mt-1">
+                      {entry.agent}: {entry.message}
+                    </p>
+                  </div>
+                  <span className="text-xs text-slate-400 shrink-0" aria-hidden="true">🔊</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  window.RescueAI.LiveAgentsTab = LiveAgentsTab;
+})();
+
+</script>
+
+<!-- src/App.jsx -->
+<script type="text/babel">
+// Main RescueAI Application Shell
+(function () {
+  window.RescueAI = window.RescueAI || {};
+  const { useState, useEffect, useCallback, useRef } = React;
+
+  const INITIAL_LOGS = [
+    { id: 1, agent: 'Mesh Agent', message: 'Found 4 phones', time: 'Just now' },
+    { id: 2, agent: 'Voice Agent', message: 'Heard Need Water', time: '1m ago' },
+    { id: 3, agent: 'Sign Agent', message: 'Showing Sign Video', time: '2m ago' },
+    { id: 4, agent: 'Hero Agent', message: 'Found Raju', time: '3m ago' }
+  ];
+
+  const TABS = [
+    { id: 'home', icon: '🏠', en: 'Home', te: 'హోమ్' },
+    { id: 'blind', icon: '🔊', en: 'Blind', te: 'ఆడియో' },
+    { id: 'deaf', icon: '🤟', en: 'Deaf', te: 'వీడియో' },
+    { id: 'mesh', icon: '📡', en: 'Mesh', te: 'మెష్' },
+    { id: 'live', icon: '🤖', en: 'Live AI', te: 'లైవ్' }
+  ];
+
+  function App() {
+    const { HomeTab, BlindModeTab, DeafModeTab, MeshHeroTab, LiveAgentsTab } = window.RescueAI;
+
+    const [activeTab, setActiveTab] = useState('home');
+    const [voiceEnabled, setVoiceEnabled] = useState(true);
+    const [voiceBanner, setVoiceBanner] = useState('Tap any button — Telugu + English Audio Ready');
+    const [logs, setLogs] = useState(INITIAL_LOGS);
+    const [liveRequests, setLiveRequests] = useState([]);
+    const [lastTapAction, setLastTapAction] = useState(null);
+
+    // SOS Modal & Saved Confirmation State (top-level in App.jsx)
+    const [showSosModal, setShowSosModal] = useState(false);
+    const [sosSavedBanner, setSosSavedBanner] = useState(false);
+    const [sosName, setSosName] = useState('');
+    const [sosLocation, setSosLocation] = useState('Kukatpally');
+    const [sosNeed, setSosNeed] = useState('Water');
+    const [sosPeople, setSosPeople] = useState('2');
+
+    // Offline Mesh Hopping State (0..3)
+    const [meshHop, setMeshHop] = useState(3);
+    const meshTimerRef = useRef(null);
+
+    // Missed Call SOS State
+    const [missedCallState, setMissedCallState] = useState('idle'); // idle | calling | detected
+
+    // Silent Red Flash + Vibrate Overlay State
+    const [flashAlert, setFlashAlert] = useState(null); // null | { mode: 'deaf' | 'arrival', title, sub }
+
+    useEffect(() => {
+      window.RescueAI.audio.setSpeechListener(({ text, silent }) => {
+        if (silent) {
+          setVoiceBanner('🔇 Silent Visual Mode Active (No Sound)');
+        } else {
+          setVoiceBanner(`🔊 "${text}"`);
+        }
+      });
+    }, []);
+
+    const handleSpeak = useCallback(
+      (text, opts = {}) => {
+        window.RescueAI.audio.speak(text, { ...opts, enabled: voiceEnabled });
+      },
+      [voiceEnabled]
+    );
+
+    const handleAddLog = useCallback((agent, message) => {
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setLogs((prev) => [{ id: Date.now() + Math.random(), agent, message, time }, ...prev]);
+    }, []);
+
+    const handleSaveSosRequest = useCallback(
+      ({ name, location, need, people }) => {
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const newReq = {
+          id: Date.now(),
+          name,
+          location,
+          need,
+          people,
+          time
+        };
+        setLiveRequests((prev) => [newReq, ...prev]);
+        handleAddLog('Mesh Agent', `SOS Saved: ${name} at ${location} needs ${need} (${people} people)`);
+        handleAddLog('Hero Agent', `Dispatched volunteer to ${location} for ${name}`);
+      },
+      [handleAddLog]
+    );
+
+    const handleOpenSosForm = useCallback(() => {
+      setSosSavedBanner(false);
+      setShowSosModal(true);
+    }, []);
+
+    const handleSosFormSubmit = useCallback(
+      (e) => {
+        e.preventDefault();
+        const cleanName = sosName.trim() || 'Village Resident';
+        const cleanLocation = sosLocation.trim() || 'Kukatpally';
+        const cleanPeople = Math.max(1, parseInt(sosPeople, 10) || 1);
+
+        handleSaveSosRequest({
+          name: cleanName,
+          location: cleanLocation,
+          need: sosNeed,
+          people: cleanPeople
+        });
+
+        setShowSosModal(false);
+        setSosSavedBanner(true);
+        setSosName('');
+        setSosPeople('2');
+        handleSpeak('Request Saved! Volunteer is on the way.');
+      },
+      [sosName, sosLocation, sosNeed, sosPeople, handleSaveSosRequest, handleSpeak]
+    );
+
+    const NEED_OPTIONS = [
+      { id: 'Food', icon: '🍚', te: 'ఆహారం' },
+      { id: 'Water', icon: '💧', te: 'నీరు' },
+      { id: 'Doctor', icon: '🩺', te: 'డాక్టర్' },
+      { id: 'Shelter', icon: '🏠', te: 'ఆశ్రయం' }
+    ];
+
+    const handleTriggerMeshHop = useCallback(() => {
+      if (meshTimerRef.current) clearInterval(meshTimerRef.current);
+      setMeshHop(0);
+      window.RescueAI.audio.playTone('hop');
+      let step = 0;
+      meshTimerRef.current = setInterval(() => {
+        step += 1;
+        setMeshHop(step);
+        window.RescueAI.audio.playTone('hop');
+        if (step >= 3) {
+          clearInterval(meshTimerRef.current);
+          handleAddLog('Mesh Agent', 'SOS hopped Phone 1 -> Phone 2 -> Phone 3 -> Reached Warehouse');
+        }
+      }, 700);
+    }, [handleAddLog]);
+
+    const handleTriggerMissedCall = useCallback(() => {
+      setMissedCallState('calling');
+      setTimeout(() => {
+        setMissedCallState('detected');
+        window.RescueAI.audio.vibrate([150, 80, 150]);
+        handleAddLog('Voice Agent', 'Missed Call 1800-RESCUE -> AI Detected: Kukatpally, Need Water');
+      }, 1100);
+    }, [handleAddLog]);
+
+    const triggerSilentFlash = useCallback(
+      (mode = 'deaf') => {
+        // Strictly NO sound for Deaf Flash Alert!
+        window.RescueAI.audio.vibrate([350, 150, 350, 150, 500]);
+        setFlashAlert(
+          mode === 'arrival'
+            ? {
+                mode: 'arrival',
+                title: 'RAJU ARRIVED WITH WATER!',
+                sub: 'రాజు నీటితో మీ ఇంటికి చేరుకున్నారు • Vibration + Red Flash Alert'
+              }
+            : {
+                mode: 'deaf',
+                title: 'SILENT RED FLASH ALERT',
+                sub: '🔇 NO SOUND • Screen Flashing RED + Vibrating for Deaf Safety'
+              }
+        );
+        handleAddLog(
+          'Sign Agent',
+          mode === 'arrival'
+            ? 'Triggered Arrival Vibration + Red Flash (Raju outside)'
+            : 'Tested Silent Red Flash Alert + Vibration (No Sound)'
+        );
+      },
+      [handleAddLog]
+    );
+
+    useEffect(() => {
+      if (!flashAlert) return;
+      const t = setTimeout(() => setFlashAlert(null), 3200);
+      return () => clearTimeout(t);
+    }, [flashAlert]);
+
+    const handleTabChange = (tab) => {
+      setActiveTab(tab.id);
+      if (tab.id === 'mesh') {
+        handleTriggerMeshHop();
+      }
+      if (tab.id !== 'deaf') {
+        handleSpeak(`${tab.en} mode`);
+      } else {
+        setVoiceBanner('🤟 Deaf Visual Mode — Video, Flash & Images');
+      }
+    };
+
+    return (
+      <div className={`min-h-screen bg-slate-900 flex justify-center ${flashAlert ? 'animate-vibrate' : ''}`}>
+        {/* Full-screen Red Flash Overlay (Zero Sound) */}
+        {flashAlert && (
+          <div
+            onClick={() => setFlashAlert(null)}
+            role="alert"
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 text-center text-white animate-red-strobe cursor-pointer"
+          >
+            <div className="bg-black/75 border-4 border-white rounded-3xl p-6 max-w-sm shadow-2xl">
+              <p className="text-5xl mb-3">{flashAlert.mode === 'arrival' ? '🛺💧' : '🚨🔇'}</p>
+              <h2 className="text-2xl font-black tracking-tight">{flashAlert.title}</h2>
+              <p className="text-sm font-bold text-amber-300 mt-2">{flashAlert.sub}</p>
+              <p className="text-xs text-slate-300 mt-4">Tap anywhere to dismiss • ఆపడానికి నొక్కండి</p>
+            </div>
+          </div>
+        )}
+
+        {/* SOS Popup Form Modal (Top-Level in App.jsx) */}
+        {showSosModal && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sos-modal-title"
+            className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3"
+          >
+            <div className="bg-white w-full max-w-[400px] rounded-3xl shadow-2xl border-4 border-red-500 overflow-hidden animate-fadeIn">
+              <div className="bg-red-600 text-white px-4 py-3 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-100">
+                    🆘 Emergency SOS Form • అత్యవసర ఫారమ్
+                  </p>
+                  <h2 id="sos-modal-title" className="text-lg font-black leading-tight">
+                    I NEED HELP • నాకు సహాయం కావాలి
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close SOS Form"
+                  onClick={() => setShowSosModal(false)}
+                  className="w-8 h-8 rounded-full bg-red-800 hover:bg-red-900 text-white font-black flex items-center justify-center"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={handleSosFormSubmit} className="p-4 space-y-3">
+                <div>
+                  <label htmlFor="sos-name" className="block text-xs font-extrabold text-slate-800 mb-1">
+                    Name • పేరు
+                  </label>
+                  <input
+                    id="sos-name"
+                    type="text"
+                    required
+                    value={sosName}
+                    onChange={(e) => setSosName(e.target.value)}
+                    placeholder="Enter your name (e.g. Lakshmi)"
+                    className="w-full rounded-xl border-2 border-slate-300 focus:border-red-500 focus:outline-none px-3 py-2.5 text-sm font-bold text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="sos-location" className="block text-xs font-extrabold text-slate-800 mb-1">
+                    Location • ప్రాంతం
+                  </label>
+                  <input
+                    id="sos-location"
+                    type="text"
+                    required
+                    value={sosLocation}
+                    onChange={(e) => setSosLocation(e.target.value)}
+                    placeholder="Village / Area (e.g. Kukatpally)"
+                    className="w-full rounded-xl border-2 border-slate-300 focus:border-red-500 focus:outline-none px-3 py-2.5 text-sm font-bold text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <span className="block text-xs font-extrabold text-slate-800 mb-1.5">
+                    Need • ఏమి కావాలి?
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {NEED_OPTIONS.map((opt) => {
+                      const active = sosNeed === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setSosNeed(opt.id);
+                            handleSpeak(opt.id);
+                          }}
+                          className={`rounded-xl py-2 px-2.5 border-2 font-black text-xs flex items-center gap-2 transition ${
+                            active
+                              ? 'bg-red-600 text-white border-red-800 shadow'
+                              : 'bg-slate-50 text-slate-800 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="text-lg">{opt.icon}</span>
+                          <span className="text-left leading-tight">
+                            {opt.id}
+                            <span className="block text-[10px] font-bold opacity-85">{opt.te}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="sos-people" className="block text-xs font-extrabold text-slate-800 mb-1">
+                    How many people • ఎంత మంది?
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="sos-people"
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={sosPeople}
+                      onChange={(e) => setSosPeople(e.target.value)}
+                      className="w-24 rounded-xl border-2 border-slate-300 focus:border-red-500 focus:outline-none px-3 py-2 text-sm font-black text-slate-900"
+                    />
+                    <div className="flex gap-1.5 flex-1">
+                      {['1', '2', '4', '6'].map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setSosPeople(num)}
+                          className={`flex-1 py-2 rounded-xl text-xs font-black border ${
+                            String(sosPeople) === num
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-slate-100 text-slate-800 border-slate-300'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-red-600 hover:bg-red-700 text-white font-black text-base py-3 rounded-2xl shadow-lg active:scale-[0.98] transition"
+                >
+                  🆘 Submit SOS Request • పంపండి
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile-first WhatsApp Frame */}
+        <div className="w-full max-w-[440px] min-h-screen bg-[#EFEAE2] flex flex-col shadow-2xl relative">
+          {/* WhatsApp Top Bar */}
+          <header className="bg-[#075E54] text-white px-3.5 pt-3 pb-2.5 shadow-md sticky top-0 z-30">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#25D366] flex items-center justify-center text-xl shadow-inner shrink-0">
+                  🛟
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-base font-black leading-tight truncate">
+                    RescueAI <span className="font-semibold text-emerald-200 text-xs">• For Everyone</span>
+                  </h1>
+                  <p className="text-[11px] text-emerald-100 font-semibold truncate">
+                    అందరి కోసం • Kukatpally Flood Mesh
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="bg-emerald-950/60 border border-emerald-400/50 text-emerald-200 text-[10px] font-extrabold px-2 py-1 rounded-full">
+                  ● 0G OFFLINE
+                </span>
+                <button
+                  type="button"
+                  aria-label="Toggle Voice Audio"
+                  onClick={() => setVoiceEnabled((v) => !v)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-black transition ${
+                    voiceEnabled ? 'bg-[#25D366] text-slate-950' : 'bg-slate-700 text-slate-200'
+                  }`}
+                >
+                  {voiceEnabled ? '🔊' : '🔇'}
+                </button>
+              </div>
+            </div>
+
+            {/* Live Spoken Caption Strip */}
+            <div className="mt-2 bg-[#054D44] rounded-lg px-2.5 py-1 text-[11px] font-semibold text-amber-200 truncate">
+              {voiceBanner}
+            </div>
+          </header>
+
+          {/* Main Scrollable Content */}
+          <main className="flex-1 p-3 overflow-y-auto">
+            {activeTab === 'home' && (
+              <HomeTab
+                onSpeak={handleSpeak}
+                onNavigate={setActiveTab}
+                onAddLog={handleAddLog}
+                onTriggerMissedCall={handleTriggerMissedCall}
+                missedCallState={missedCallState}
+                onSimulateArrival={() => triggerSilentFlash('arrival')}
+                lastTapAction={lastTapAction}
+                setLastTapAction={setLastTapAction}
+                liveRequests={liveRequests}
+                onOpenSosForm={handleOpenSosForm}
+                sosSavedBanner={sosSavedBanner}
+                onDismissSosBanner={() => setSosSavedBanner(false)}
+              />
+            )}
+
+            {activeTab === 'blind' && (
+              <BlindModeTab
+                onSpeak={handleSpeak}
+                onAddLog={handleAddLog}
+                onTriggerMeshHop={handleTriggerMeshHop}
+              />
+            )}
+
+            {activeTab === 'deaf' && (
+              <DeafModeTab
+                onAddLog={handleAddLog}
+                onTriggerSilentFlash={() => triggerSilentFlash('deaf')}
+              />
+            )}
+
+            {activeTab === 'mesh' && (
+              <MeshHeroTab
+                onSpeak={handleSpeak}
+                meshHop={meshHop}
+                onTriggerMeshHop={handleTriggerMeshHop}
+                missedCallState={missedCallState}
+                onTriggerMissedCall={handleTriggerMissedCall}
+                onAddLog={handleAddLog}
+              />
+            )}
+
+            {activeTab === 'live' && (
+              <LiveAgentsTab
+                logs={logs}
+                liveRequests={liveRequests}
+                onSpeak={handleSpeak}
+                onSimulateArrival={() => triggerSilentFlash('arrival')}
+                onAddLog={handleAddLog}
+              />
+            )}
+          </main>
+
+          {/* Bottom WhatsApp-style Big Inclusive Navigation */}
+          <nav
+            aria-label="Primary Emergency Modes"
+            className="sticky bottom-0 z-30 bg-white border-t-2 border-emerald-200 grid grid-cols-5 shadow-lg"
+          >
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleTabChange(tab)}
+                  className={`py-2 px-1 flex flex-col items-center justify-center transition ${
+                    active
+                      ? 'bg-emerald-50 text-[#075E54] border-t-4 border-[#075E54]'
+                      : 'text-slate-600 hover:bg-slate-50 border-t-4 border-transparent'
+                  }`}
+                >
+                  <span className="text-xl leading-none">{tab.icon}</span>
+                  <span className="text-[11px] font-black mt-1 leading-none">{tab.en}</span>
+                  <span className="text-[9px] font-bold opacity-80 mt-0.5 leading-none">{tab.te}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
+    );
+  }
+
+  const rootEl = document.getElementById('root');
+  if (ReactDOM.createRoot) {
+    ReactDOM.createRoot(rootEl).render(<App />);
+  } else {
+    ReactDOM.render(<App />, rootEl);
+  }
+})();
+
+</script>
+
+    <script>
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (!window.React || !window.ReactDOM) {
+            var el = document.getElementById('load-status');
+            if (el) {
+              el.innerHTML = 'Could not load React CDN scripts. Check your internet connection for first-time setup or open via http://127.0.0.1:4173.';
+            }
+          }
+        }, 2500);
+
+        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+          if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              regs.forEach(function (r) { r.unregister(); });
+            }).catch(function () {});
+          } else {
+            navigator.serviceWorker.register('./sw.js').catch(function () {});
+          }
+        }
+      });
+    </script>
+  </body>
+</html>
